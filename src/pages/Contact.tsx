@@ -1,4 +1,4 @@
-import { useState, useRef, type FormEvent } from 'react'
+import { useEffect, useState, useRef, type FormEvent } from 'react'
 import { Phone, Mail, MapPin, Clock, AlertCircle } from 'lucide-react'
 import { sanitize, isValidEmail, isValidPhone, checkRateLimit } from '../lib/form-security'
 import HeroSection from '../components/HeroSection'
@@ -31,6 +31,14 @@ export default function Contact() {
   const [errors, setErrors] = useState<FormErrors>({})
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
+  const nextStepRef = useRef<HTMLDivElement>(null)
+
+  // The panel is shorter than the form, so bring it into view and move focus to it
+  useEffect(() => {
+    if (!mailtoHref) return
+    nextStepRef.current?.scrollIntoView({ block: 'center' })
+    nextStepRef.current?.focus({ preventScroll: true })
+  }, [mailtoHref])
 
   function validateForm(data: FormData): FormErrors {
     const errs: FormErrors = {}
@@ -212,7 +220,7 @@ export default function Contact() {
             {/* Contact Form */}
             <div className="rounded-xl border border-gray-200 bg-white p-6 sm:p-8">
               {mailtoHref ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center" role="status" aria-live="polite">
+                <div ref={nextStepRef} tabIndex={-1} className="flex flex-col items-center justify-center py-12 text-center focus:outline-none" role="status" aria-live="polite">
                   <div className="flex h-16 w-16 items-center justify-center rounded-full bg-cta/10 text-cta" aria-hidden="true">
                     <Mail size={32} />
                   </div>
