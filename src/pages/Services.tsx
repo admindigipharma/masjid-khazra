@@ -346,11 +346,11 @@ export default function Services() {
             </p>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-6">
               <a
-                href="mailto:hasan@masjidkhazra.org"
+                href="mailto:masjidekhazra@gmail.com"
                 className="flex items-center gap-2 text-sm font-semibold text-primary hover:text-primary-light transition-colors"
               >
                 <Mail size={14} aria-hidden="true" />
-                hasan@masjidkhazra.org
+                masjidekhazra@gmail.com
               </a>
               <a
                 href="tel:01414221154"
