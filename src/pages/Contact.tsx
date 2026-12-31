@@ -1,9 +1,20 @@
-import { useState, useRef, type FormEvent } from 'react'
+import { useEffect, useState, useRef, type FormEvent } from 'react'
 import { Phone, Mail, MapPin, Clock, AlertCircle } from 'lucide-react'
 import { sanitize, isValidEmail, isValidPhone, checkRateLimit } from '../lib/form-security'
-import { executeRecaptcha, recaptchaEnabled } from '../lib/recaptcha'
 import HeroSection from '../components/HeroSection'
 import { usePageTitle } from '../lib/usePageTitle'
+
+const MOSQUE_EMAIL = 'masjidekhazra@gmail.com'
+
+const SUBJECT_LABELS: Record<string, string> = {
+  general: 'General Enquiry',
+  funeral: 'Funeral Services',
+  marriage: 'Marriage / Nikah',
+  education: 'Education & Classes',
+  tour: 'Mosque Tour / Visit',
+  donation: 'Donations',
+  other: 'Other',
+}
 
 interface FormErrors {
   name?: string
@@ -16,11 +27,18 @@ interface FormErrors {
 
 export default function Contact() {
   usePageTitle('Contact')
-  const [submitted, setSubmitted] = useState(false)
+  const [mailtoHref, setMailtoHref] = useState('')
   const [errors, setErrors] = useState<FormErrors>({})
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
+  const nextStepRef = useRef<HTMLDivElement>(null)
+
+  // The panel is shorter than the form, so bring it into view and move focus to it
+  useEffect(() => {
+    if (!mailtoHref) return
+    nextStepRef.current?.scrollIntoView({ block: 'center' })
+    nextStepRef.current?.focus({ preventScroll: true })
+  }, [mailtoHref])
 
   function validateForm(data: FormData): FormErrors {
     const errs: FormErrors = {}
@@ -73,7 +91,8 @@ export default function Contact() {
     return errs
   }
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  // Opens the visitor's own email app, addressed to the mosque. Nothing passes through a server.
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
     const validationErrors = validateForm(data)
@@ -85,39 +104,22 @@ export default function Contact() {
     }
 
     setErrors({})
-    setIsSubmitting(true)
 
-    try {
-      // Get reCAPTCHA v3 token (null if not configured)
-      const recaptchaToken = await executeRecaptcha('contact_form')
+    const field = (name: string) => ((data.get(name) as string) || '').trim()
+    const name = field('name')
+    const phone = field('phone')
+    const subject = `[Website] ${SUBJECT_LABELS[field('subject')] ?? field('subject')} - ${name}`
+    const body = [
+      field('message'),
+      '',
+      `Name: ${name}`,
+      `Email: ${field('email')}`,
+      ...(phone ? [`Phone: ${phone}`] : []),
+    ].join('\r\n')
 
-      const payload = {
-        name: sanitize(data.get('name') as string, 100),
-        email: (data.get('email') as string).trim(),
-        phone: (data.get('phone') as string || '').trim(),
-        subject: data.get('subject') as string,
-        message: sanitize(data.get('message') as string, 2000),
-        ...(recaptchaToken && { recaptchaToken }),
-      }
-
-      const res = await fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.error || 'Failed to send message. Please try again.')
-      }
-
-      setSubmitted(true)
-    } catch (err) {
-      setErrors({ form: err instanceof Error ? err.message : 'Something went wrong. Please try again.' })
-      errorRef.current?.focus()
-    } finally {
-      setIsSubmitting(false)
-    }
+    const href = `mailto:${MOSQUE_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    setMailtoHref(href)
+    window.location.href = href
   }
 
   const hasErrors = Object.keys(errors).length > 0
@@ -217,14 +219,20 @@ export default function Contact() {
 
             {/* Contact Form */}
             <div className="rounded-xl border border-gray-200 bg-white p-6 sm:p-8">
-              {submitted ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center" role="status" aria-live="polite">
+              {mailtoHref ? (
+                <div ref={nextStepRef} tabIndex={-1} className="flex flex-col items-center justify-center py-12 text-center focus:outline-none" role="status" aria-live="polite">
                   <div className="flex h-16 w-16 items-center justify-center rounded-full bg-cta/10 text-cta" aria-hidden="true">
                     <Mail size={32} />
                   </div>
-                  <h3 className="mt-4 text-xl font-semibold text-text">Message Sent</h3>
+                  <h3 className="mt-4 text-xl font-semibold text-text">Press Send in Your Email App</h3>
                   <p className="mt-2 text-text-light">
-                    Thank you for getting in touch. We will respond as soon as possible, insha'Allah.
+                    Your message is not sent until you press send there. We will respond as soon as possible, insha'Allah.
+                  </p>
+                  <p className="mt-4 text-sm text-text-light">
+                    Email app didn't open?{' '}
+                    <a href={mailtoHref} className="cursor-pointer font-medium text-primary underline">Try again</a>, email{' '}
+                    <span className="font-medium text-text">{MOSQUE_EMAIL}</span> or call{' '}
+                    <a href="tel:01414221154" className="cursor-pointer font-medium text-primary underline">0141 422 1154</a>.
                   </p>
                 </div>
               ) : (
@@ -396,21 +404,14 @@ export default function Contact() {
 
                     <button
                       type="submit"
-                      disabled={isSubmitting}
-                      className="w-full cursor-pointer rounded-lg bg-primary px-6 py-3 font-semibold text-white transition-colors hover:bg-primary-light focus:outline-2 focus:outline-offset-2 focus:outline-primary disabled:opacity-60 disabled:cursor-not-allowed"
+                      className="w-full cursor-pointer rounded-lg bg-primary px-6 py-3 font-semibold text-white transition-colors hover:bg-primary-light focus:outline-2 focus:outline-offset-2 focus:outline-primary"
                     >
-                      {isSubmitting ? 'Sending...' : 'Send Message'}
+                      Open in Email App
                     </button>
 
-                    {recaptchaEnabled && (
-                      <p className="mt-3 text-xs text-text-light/70">
-                        This site is protected by reCAPTCHA and the Google{' '}
-                        <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline hover:text-primary">Privacy Policy</a>{' '}
-                        and{' '}
-                        <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline hover:text-primary">Terms of Service</a>{' '}
-                        apply.
-                      </p>
-                    )}
+                    <p className="mt-3 text-xs text-text-light">
+                      This opens your email app with the message filled in. Press send there.
+                    </p>
                   </form>
                 </>
               )}
